@@ -10,7 +10,7 @@
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4)
 ![.NET Framework](https://img.shields.io/badge/.NET_Framework-4.8-512BD4)
-![Version](https://img.shields.io/badge/version-0.5.16-527A59)
+![Version](https://img.shields.io/badge/version-0.5.17-527A59)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 [快速开始](#快速开始) · [功能](#功能) · [自动快讯](#自动快讯) · [源码构建](#源码构建) · [数据与隐私](#数据与隐私)
@@ -244,4 +244,4 @@ v0.5.15：自动关怀窗口固定在屏幕右下角显示，避开任务栏，�
 
 v0.5.16：五组收放动作练习时长由 30 秒延长为 60 秒，脚踝注明左右交替、提踵注明不适可跳过。
 
-
+v0.5.17：修复关怀项目一直显示「待展示」的问题，显示提醒次数、重复间隔、冷却、静默和排队状态。

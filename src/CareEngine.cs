@@ -53,7 +53,7 @@ namespace RestBuddy {
       if(now<QuietUntil||now<feedbackBuffer)return null;
       Rule eyes=options.Rules.FirstOrDefault(r=>r.Key=="eyes"&&r.Enabled&&effort[r.Key]>=threshold[r.Key]&&now>=offered[r.Key]);
       bool eyeOverdue=eyes!=null&&(offered["eyes"]==DateTime.MinValue?effort["eyes"]>=threshold["eyes"]+120:now>=offered["eyes"].AddMinutes(2));
-      bool ordinaryReady=now>=CooldownUntil&&now>=lastPrompt.AddMinutes(lastPrimary=="eyes"?Math.Min(10,Spacing):Spacing);
+      bool ordinaryReady=now>=OrdinaryReadyAt();
       if(!ordinaryReady&&!(eyeOverdue&&now>=lastPrompt.AddMinutes(2)))return null;
       Rule primary=PickPrimary(options.Rules.Where(r=>r.Enabled&&effort[r.Key]>=threshold[r.Key]&&now>=offered[r.Key]).ToList(),now);
       if(eyes!=null)primary=eyes;
@@ -68,8 +68,34 @@ namespace RestBuddy {
       foreach(Rule r in options.Rules){double seconds,limit;string config;DateTime offer,last;int count;if(state.Effort.TryGetValue(r.Key,out seconds)&&state.Threshold.TryGetValue(r.Key,out limit)&&state.Configured.TryGetValue(r.Key,out config)&&config==Config(r)&&state.Offered.TryGetValue(r.Key,out offer)&&state.LastOffered.TryGetValue(r.Key,out last)&&state.Shown.TryGetValue(r.Key,out count)&&seconds>=0&&seconds<=86400&&limit>0&&limit<=86400){effort[r.Key]=seconds;threshold[r.Key]=limit;offered[r.Key]=offer;lastOffered[r.Key]=last;shown[r.Key]=Math.Max(0,count);}}
       lastPrompt=state.LastPrompt;CooldownUntil=state.Cooldown;QuietUntil=state.Quiet;feedbackBuffer=state.Feedback;lastPrimary=state.LastPrimary??"";
     }
-    internal string StatusFor(string key){Rule rule=options.Rules.First(r=>r.Key==key);if(!rule.Enabled)return "已关闭";double remaining=Math.Max(0,threshold[key]-effort[key]);return "累计 "+Math.Floor(MinutesFor(key))+" 分 · "+(remaining>0?"还需 "+Math.Ceiling(remaining/60)+" 分":"已到期，待展示");}
-    internal string Report(){return String.Join("\n",options.Rules.Where(r=>r.Enabled).Select(r=>r.Name+"：累计 "+Math.Floor(MinutesFor(r.Key))+" 分钟，"+(effort[r.Key]>=threshold[r.Key]?"已到期，等待可提醒时机":"还需约 "+Math.Ceiling((threshold[r.Key]-effort[r.Key])/60)+" 分钟活跃使用")));}
+    private DateTime OrdinaryReadyAt(){
+      DateTime spacingEnd=lastPrompt.AddMinutes(lastPrimary=="eyes"?Math.Min(10,Spacing):Spacing);
+      return CooldownUntil>spacingEnd?CooldownUntil:spacingEnd;
+    }
+    internal string StatusFor(string key){return StatusFor(key,DateTime.UtcNow);}
+    internal string StatusFor(string key,DateTime now){
+      Rule rule=options.Rules.First(r=>r.Key==key);
+      if(!rule.Enabled)return "已关闭";
+      double remaining=threshold[key]-effort[key];
+      if(remaining>0)return "累计 "+Math.Floor(MinutesFor(key))+" 分 · 还需 "+Math.Ceiling(remaining/60)+" 分";
+      string prefix=shown[key]>0?"已提醒 "+shown[key]+" 次 · ":"已到期 · ";
+      if(now<QuietUntil)return prefix+"静默至 "+QuietUntil.ToLocalTime().ToString("HH:mm");
+      if(now<offered[key])return prefix+"间隔剩 "+Math.Ceiling((offered[key]-now).TotalMinutes)+" 分";
+      DateTime ready=OrdinaryReadyAt();
+      if(key=="eyes"){
+        DateTime urgent=offered[key]==DateTime.MinValue
+          ? now.AddSeconds(Math.Max(0,remaining+120)) : offered[key].AddMinutes(2);
+        if(urgent<lastPrompt.AddMinutes(2))urgent=lastPrompt.AddMinutes(2);
+        if(urgent<ready)ready=urgent;
+      }
+      if(ready<feedbackBuffer)ready=feedbackBuffer;
+      if(now<ready)return prefix+"冷却 "+Math.Ceiling((ready-now).TotalMinutes)+" 分";
+      return prefix+"排队中";
+    }
+    internal string Report(){
+      DateTime now=DateTime.UtcNow;
+      return String.Join("\n",options.Rules.Where(r=>r.Enabled).Select(r=>r.Name+"："+StatusFor(r.Key,now)));
+    }
 
   }
 }

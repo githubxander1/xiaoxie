@@ -35,6 +35,17 @@ internal static class Checks {
     Check("posture_completion_not_eye_break",()=>{CareEngine e=new CareEngine(new Options(),new Random(1),start);Advance(e,25);e.Completed("posture",start.AddMinutes(25));Assert(e.MinutesFor("eyes")==25&&e.MinutesFor("posture")==0&&e.MinutesFor("rest")==25,"posture counted as leaving seat");});
     Check("work_check_opt_in_and_settings_preserved",()=>{Options o=new Options{PetName="我的小猫",WorkStartCheck=true,WorkCheckDate="2026-10-27",NewsMinutes=15};CareCatalog.Normalize(o);Assert(o.PetName=="我的小猫"&&o.WorkStartCheck&&o.WorkCheckDate=="2026-10-27"&&o.NewsMinutes==15&&!new Options().WorkStartCheck,"unrelated preferences changed");});
     Check("eye_deadline_all_profiles",()=>{foreach(string profile in new[]{"轻声","适中","积极"})for(int seed=0;seed<50;seed++){Options o=new Options{Frequency=profile};CareEngine e=new CareEngine(o,new Random(seed),start);DateTime lastEye=start;bool saw=false;for(int step=1;step<=180*12;step++){DateTime now=start.AddSeconds(step*5);e.AddActive(5);var rules=e.Suggest(now);if(rules==null)continue;if(rules.Any(r=>r.Key=="eyes")){Assert((now-lastEye).TotalMinutes<=22.1,"eyes delayed by other prompts");lastEye=now;saw=true;}e.Ignored(now);}Assert(saw,"no eye prompt");}});
+    Check("care_status_after_prompt",()=>{
+      CareEngine e=new CareEngine(Only("eyes","water"),new Random(1),start);
+      Advance(e,70);
+      DateTime now=start.AddMinutes(70);
+      Assert(e.Suggest(now).First().Key=="eyes","missing eyes");
+      Assert(e.StatusFor("eyes",now).Contains("已提醒 1 次"),"repeat shown as overdue");
+      Assert(e.StatusFor("water",now).Contains("冷却"),"missing spacing");
+      Assert(e.StatusFor("water",now.AddMinutes(11)).Contains("排队"),"missing queue");
+      e.Quiet(now,30);
+      Assert(e.StatusFor("eyes",now).Contains("静默"),"missing quiet");
+    });
     Check("completion_keeps_ordinary_profile_spacing",()=>{Options o=Only("posture","water");o.Frequency="轻声";foreach(Rule r in o.Rules)r.Minutes=1;CareEngine e=new CareEngine(o,new Random(1),start);Advance(e,3);var first=e.Suggest(start.AddMinutes(3));Assert(first!=null,"first prompt missing");foreach(Rule r in first)e.Completed(r.Key,start.AddMinutes(3));Advance(e,2);Assert(e.Suggest(start.AddMinutes(5))==null,"completion bypasses quiet profile spacing");});
     Check("explicit_quiet_beats_eye_deadline",()=>{CareEngine e=new CareEngine(Only("eyes"),new Random(1),start);Advance(e,40);e.Busy(start.AddMinutes(40));Assert(e.Suggest(start.AddMinutes(60))==null,"eye deadline ignored explicit pause");});
     Check("eye_deadline_respects_feedback_buffer",()=>{CareEngine e=new CareEngine(Only("eyes"),new Random(1),start);Advance(e,40);e.Drank(start.AddMinutes(40));Assert(e.Suggest(start.AddMinutes(41))==null,"eye prompt ignores immediate feedback buffer");Assert(e.Suggest(start.AddMinutes(42))!=null,"overdue eyes not resumed");});
